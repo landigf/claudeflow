@@ -616,10 +616,11 @@ export class PipelineDef {
   ): Promise<StepTrace> {
     const stepStart = Date.now();
     const allVars = { ...(ctx.input as Record<string, unknown>), ...ctx.state };
+    // Validate before any runtime call, and use schema defaults/transforms in prompts.
+    const input = stepDef.inputSchema ? stepDef.inputSchema.parse(allVars) : allVars;
 
     // Deterministic step — run the function directly
     if (stepDef.deterministic && stepDef.fn) {
-      const input = stepDef.inputSchema ? stepDef.inputSchema.parse(allVars) : allVars;
       const output = await stepDef.fn(input);
       const validated = stepDef.outputSchema ? stepDef.outputSchema.parse(output) : output;
       return {
@@ -647,7 +648,7 @@ export class PipelineDef {
         options.onRetry?.(stepDef.id, attempt, lastError ?? "unknown");
       }
 
-      const prompt = stepDef.promptTemplate ? interpolate(stepDef.promptTemplate, allVars) : "";
+      const prompt = stepDef.promptTemplate ? interpolate(stepDef.promptTemplate, input) : "";
 
       let response: RuntimeResponse;
       try {
@@ -675,10 +676,11 @@ export class PipelineDef {
       }
 
       // Parse structured output
-      let output: unknown = response.structured ?? response.text;
-      if (stepDef.outputSchema && !response.structured) {
+      const hasStructured = response.structured !== undefined;
+      let output: unknown = hasStructured ? response.structured : response.text;
+      if (stepDef.outputSchema) {
         try {
-          const parsed = JSON.parse(response.text);
+          const parsed = hasStructured ? response.structured : JSON.parse(response.text);
           output = stepDef.outputSchema.parse(parsed);
         } catch {
           lastError = `Output schema validation failed for step "${stepDef.id}"`;
@@ -710,7 +712,7 @@ export class PipelineDef {
         status: "completed",
         durationMs: Date.now() - stepStart,
         attempts,
-        inputSnapshot: allVars,
+        inputSnapshot: input,
         outputSnapshot: output,
       };
     }

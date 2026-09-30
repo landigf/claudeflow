@@ -110,6 +110,7 @@ describe("optimize loop", () => {
       metricKey: "score",
       direction: "higher",
       maxIterations: 3,
+      gitIsolation: false,
     });
 
     const p = pipeline("optimize-test").optimize(optimizeDef);
@@ -137,6 +138,7 @@ describe("optimize loop", () => {
       metricKey: "val",
       direction: "higher",
       maxIterations: 4,
+      gitIsolation: false,
     });
 
     const p = pipeline("discard-test").optimize(optimizeDef);

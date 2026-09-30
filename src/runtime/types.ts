@@ -28,7 +28,7 @@ export interface RuntimeRequest {
 export interface RuntimeResponse {
   /** Raw text response */
   text: string;
-  /** Parsed structured output (if outputSchema was provided) */
+  /** Parsed, unvalidated structured output. Pipeline applies outputSchema exactly once. */
   structured?: unknown;
   /** Token usage */
   usage: TokenUsage;

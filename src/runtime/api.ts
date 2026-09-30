@@ -111,10 +111,10 @@ export class ClaudeApiRuntime implements Runtime {
         try {
           const jsonStr = extractJsonObject(text);
           if (jsonStr) {
-            structured = request.outputSchema.parse(JSON.parse(jsonStr));
+            structured = JSON.parse(jsonStr);
           }
         } catch {
-          // Schema validation failed — structured stays undefined
+          // JSON extraction failed — the pipeline validates every output boundary.
         }
       }
 
