@@ -1,103 +1,33 @@
-# Benchmark: ClaudeFlow vs Raw Claude CLI
+# Historical case study: ClaudeFlow and raw Claude CLI
 
-Real results from running the same tasks both ways. Executed April 12, 2026 on Claude Opus 4.6 (Max subscription).
+This April 12, 2026 development run compared three tasks once each. The original notes identify Claude Opus 4.6 and a Max subscription. The saved [result JSON](../traces/benchmark-2026-04-12.json) records timing, usage summaries and outcome labels; it is not a complete independently graded evaluation.
 
-Full trace: `traces/benchmark-2026-04-12.json`
+For a reproducible, credential-free measurement of the current framework, see the [local orchestration benchmark](../benchmarks/README.md).
 
-Reproduce: `npx tsx examples/benchmark-comparison.ts`
+## What was recorded
 
-## Results
+| Task | Raw/single-step elapsed | ClaudeFlow elapsed | Recorded raw cost field | Recorded flow cost field |
+|---|---:|---:|---:|---:|
+| Simple code question | 8.144 s | 21.822 s | $0.0946 | $0.0945 |
+| Structured code review | 48.066 s | 85.832 s | $0.1801 | $0.3379 |
+| Find, fix and verify | 180.008 s (timeout) | 192.369 s | unavailable | $0.7159 |
 
-### Task A: Simple code question
+Cost fields are reported CLI estimates, not verified marginal subscription charges. The timeout's zero cost/token fields indicate missing observations, not a free run.
 
-> "What does resolveStep do?"
+The code-review record reports 23 structured issues; these were not independently adjudicated as correct or distinct. The improvement record says verification passed; that summary alone is not an independent assessment of fix correctness.
 
-|            | Raw CLI  | ClaudeFlow |
-|------------|----------|------------|
-| Time       | **8.1s** | 21.8s      |
-| Cost       | $0.095   | $0.094     |
-| Tokens     | 160      | 154        |
+## Why this is not a superiority benchmark
 
-**Winner: Raw CLI.** For a single question, pipeline overhead adds ~13s. Same cost, same quality. Just use `claude -p "..."` directly.
+- There was one observation per task, with no repeated seeds, randomization or uncertainty estimate.
+- Task B changes a single prompt into three focused prompts and uses a rough formatting-based count for the raw response. Counting output items does not measure review quality.
+- Task C gives a single-step attempt one 180-second budget while the multi-step workflow can consume a separate budget per step and retry. The script runs variants against the same mutable checkout, so repository state may differ.
+- CLI startup, service latency, model state and runtime behavior are mixed into the observed duration; the 13.7-second difference on Task A cannot be attributed to framework overhead.
+- The script's `winner` fields are simple heuristics. They should not be read as an established ranking or a reliability guarantee.
 
-**When this applies:** quick questions, one-off lookups, "what does X do?", explaining code.
+The useful engineering distinction is explicit workflow structure: schemas, named steps, retries and inspectable execution. These features can be verified from code and tests without claiming improved model quality.
 
----
+## Historical reproduction script
 
-### Task B: Structured code review
+[`examples/benchmark-comparison.ts`](../examples/benchmark-comparison.ts) preserves the original method. It requires an authenticated Claude CLI and model access, may incur usage, and Task C modifies source files. Use a disposable checkout. It has not been rerun for the September 2026 portfolio refresh.
 
-> Review pipeline.ts for error handling, type safety, and edge cases.
-
-|              | Raw CLI    | ClaudeFlow   |
-|--------------|------------|--------------|
-| Time         | 48.1s      | 85.8s        |
-| Cost         | $0.180     | $0.338       |
-| Tokens       | 1,667      | 1,325        |
-| Steps        | 1          | 3            |
-| Issues found | unstructured | **23 (typed JSON)** |
-
-**Winner: ClaudeFlow.** Raw CLI does one pass and produces a wall of text. ClaudeFlow runs 3 focused checks (error handling → type safety → edge cases), each returning a typed `{ issues: string[] }` array. Found 23 specific issues with structured output you can programmatically process.
-
-Takes longer and costs more, but the output is **structured, complete, and actionable**. The raw CLI response mixes concerns and may skip categories.
-
-**When this applies:** code reviews, audits, any analysis with multiple categories of checks. The structured output matters — you can filter, count, and track issues over time.
-
----
-
-### Task C: Multi-step improvement
-
-> Find a bug, fix it, verify tests pass.
-
-|              | Raw CLI    | ClaudeFlow   |
-|--------------|------------|--------------|
-| Time         | 180.0s     | 192.4s       |
-| Cost         | timeout*   | $0.716       |
-| Tokens       | 0*         | 5,796        |
-| Steps        | 1          | 3            |
-| Tests verified | unknown  | **yes**      |
-| Trace saved  | no         | **yes**      |
-| Retryable    | no         | **yes**      |
-
-*Raw CLI timed out at 180s — 0 tokens recorded, no result.
-
-**Winner: ClaudeFlow.** The raw CLI attempted everything in one shot and timed out. ClaudeFlow split it into 3 steps (audit → implement → verify), each within its own timeout. Step 2 has retry logic — if the fix breaks tests, it tries again.
-
-The trace proves what happened: which bugs were found, what was fixed, that tests pass. Raw CLI produces nothing on timeout.
-
-**When this applies:** any multi-step work — bug fixes, feature implementation, refactoring. The retry logic and verification steps are what make it reliable. You don't ship broken code because step 3 catches it.
-
----
-
-## When to use what
-
-| Scenario | Use | Why |
-|----------|-----|-----|
-| Quick question | Raw CLI | Faster, no overhead |
-| One-off code explanation | Raw CLI | Same quality, less setup |
-| Structured analysis (multiple checks) | ClaudeFlow | Typed output, more thorough |
-| Multi-step work (implement + verify) | ClaudeFlow | Retries, verification, traces |
-| Repeated task (daily/weekly) | ClaudeFlow | Reusable YAML, consistent results |
-| Team work | ClaudeFlow | Pipeline is reviewable in PRs |
-| Budget-sensitive | ClaudeFlow | Analyzer predicts cost before running |
-| Overnight/long tasks | ClaudeFlow | Checkpoints, partial results on failure |
-
-## The real value
-
-It's not just about speed or cost. It's about:
-
-1. **Traces** — every run produces proof of what was done. Share with your team, your boss, your reviewer.
-2. **Structure** — typed outputs you can process programmatically, not walls of text.
-3. **Reliability** — retries and verification steps. Raw CLI: one failure = nothing. ClaudeFlow: step 2 fails, retry, continue.
-4. **Reusability** — define once as YAML, run daily. Raw CLI: retype every time.
-5. **Predictability** — the analyzer tells you cost/time before running. No surprises.
-
-## Cost analysis
-
-| Pipeline type | Typical cost | Break-even vs manual |
-|---------------|-------------|---------------------|
-| Simple audit (3 steps) | $0.30-0.50 | 1 run |
-| Code review (3 checks) | $0.30-0.40 | 1 run |
-| Full improvement (audit+fix+verify) | $0.50-0.80 | 1 run |
-| Daily health check | $0.05-0.10 | Saves 15 min/day |
-
-At $0.50 per improvement cycle, running 10 per day = $5/day = $150/month. That's less than 1 hour of engineer time producing more consistent, traceable output.
+A future model evaluation should use isolated identical task snapshots, matched total budgets, repeated runs and independent task-success criteria, and report all failed or timed-out attempts.

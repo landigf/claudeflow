@@ -1,79 +1,104 @@
 # ClaudeFlow
 
-**Composable AI task pipelines — Zod for LLM workflows.**
+**Composable AI task pipelines — typed steps, explicit control flow, inspectable traces.**
 
-Define steps with typed schemas. Compose with loops, branches, maps. Analyze cost before running. Get full execution traces. Same pipeline runs on Claude CLI (free) or API (production).
+ClaudeFlow is a TypeScript workflow library for turning multi-step AI tasks into reusable programs. Define input and output contracts with Zod, compose steps with loops, branches and maps, and choose a Claude CLI, API or deterministic mock runtime.
 
-```
-npm install claudeflow
-```
+[Quick start](#quick-start) · [Measured results](#measured-results) · [Cookbook](docs/COOKBOOK.md) · [Benchmark method](benchmarks/README.md)
+
+## What it does
+
+- **Schema boundaries:** validate step input before a runtime call and validate output before advancing; retry invalid model output according to the step's retry policy.
+- **Explicit control flow:** sequential steps, conditional branches, bounded loops and concurrent maps.
+- **Inspectable execution:** per-step traces, token and cost fields, checkpoints and context snapshots.
+- **Local development:** use `MockRuntime` to exercise workflow logic without network calls or API credentials.
+- **Portable definitions:** author TypeScript or YAML and switch runtimes through one interface.
+
+This is an early-stage library. Mock tests verify framework behavior; they do not establish model accuracy or production reliability. CLI use requires an installed, authenticated Claude CLI and is subject to that service's plan and limits.
 
 ## Quick start
 
-```typescript
-import { step, pipeline, z, ClaudeCliRuntime } from "claudeflow";
+Node.js 22 or newer. Install from source:
+
+```bash
+git clone https://github.com/landigf/claudeflow.git
+cd claudeflow
+npm ci
+npm run build
+```
+
+Run this as `demo.mjs` from the repository root:
+
+```javascript
+import { step, pipeline, z, MockRuntime } from "./dist/index.js";
 
 const summarize = step("summarize")
-  .input(z.object({ url: z.string() }))
-  .output(z.object({ title: z.string(), summary: z.string() }))
-  .prompt("Summarize this URL: {url}")
+  .input(z.object({ text: z.string() }))
+  .output(z.object({ summary: z.string() }))
+  .prompt("Summarize: {text}")
   .retry({ maxAttempts: 2 });
 
 const classify = step("classify")
-  .output(z.object({ category: z.string(), confidence: z.number() }))
+  .output(z.object({ category: z.enum(["bug", "feature", "question"]) }))
   .prompt("Classify: {summarize.summary}");
 
-const result = await pipeline("digest")
+const runtime = new MockRuntime({
+  "Summarize:": { summary: "The export button crashes." },
+  "Classify:": { category: "bug" },
+});
+const result = await pipeline("triage")
   .step(summarize)
   .step(classify)
-  .run({ url: "https://example.com" }, {
-    runtime: new ClaudeCliRuntime(),
-    verbose: true,
-  });
+  .run({ text: "Clicking export closes the application." }, { runtime });
+
+console.log(result.output);       // { category: "bug" }
+console.log(result.trace.status); // completed
 ```
 
-Output:
-```
-[claudeflow] digest
-[claudeflow] Runtime: ClaudeCliRuntime
-
-[1/2] summarize ✓ 3200ms  847 tokens
-[2/2] classify  ✓ 1400ms  210 tokens
-
-[claudeflow] ✓ completed in 4602ms
-[claudeflow] Tokens: 412 in / 645 out
-[claudeflow] Cost: $0.0118
+```bash
+node demo.mjs
 ```
 
-## Why
+Replace the mock with `new ClaudeCliRuntime()` or `new ClaudeApiRuntime({ apiKey })` when you want real model execution. Keep credentials outside source control.
 
-When you ask Claude to do a complex multi-step task, it fails. No persistent state, no control flow, no validation, no observability. The conversation disappears when you're done.
+## Measured results
 
-**ClaudeFlow replaces throwaway chats with reusable pipeline files:**
+![Local orchestration benchmark: median and 95th percentile elapsed time for 1, 3, 10 and 25 typed mock steps](docs/images/local-orchestration.svg)
 
-- **Composable** — steps, loops, branches, maps
-- **Typed** — Zod schemas validate every step boundary
-- **Analyzable** — predict tokens, cost, and time before running
-- **Observable** — full trace with timing, tokens, cost per step
-- **Testable** — MockRuntime for zero-token development, validate() for static checks
-- **Portable** — same pipeline runs on CLI (free) or API (production)
-- **Shareable** — YAML files checked into git, reviewed in PRs
+The September 30, 2026 local run measures **framework orchestration only**: schema validation, prompt interpolation, context updates, runtime dispatch and trace generation. Each case has 100 warmups and 1,000 measured runs on an Apple M3 Pro with Node v23.11.0.
 
-## Core concepts
+| Sequential typed steps | Median | 95th percentile |
+|---|---:|---:|
+| 1 | 3.2 µs | 5.5 µs |
+| 3 | 5.8 µs | 8.6 µs |
+| 10 | 16.3 µs | 21.0 µs |
+| 25 | 48.1 µs | 109.8 µs |
 
-5 primitives:
+All 4,000 fixed-response fixture runs completed. These numbers exclude model inference, CLI startup and network latency; they are observations from one local process, not a comparison with other frameworks or a model-success benchmark.
 
-| Primitive | What it does |
-|-----------|-------------|
-| `step()` | One LLM call with typed input/output |
-| `pipeline()` | Ordered composition of steps |
-| `loop()` | Repeat until condition met |
-| `branch()` | Route based on predicate |
-| `map()` | Run step over each item in array |
+```bash
+npm run build
+node benchmarks/orchestration.mjs
+```
 
-## YAML pipelines
+[Raw samples and environment](benchmarks/results/local-orchestration.json) · [Runnable method](benchmarks/orchestration.mjs) · [Limitations](benchmarks/README.md)
 
-Define pipelines as shareable config files:
+The older [Claude CLI comparison](docs/BENCHMARK.md) is retained as a three-task case study with its methodological limits made explicit.
+
+## Core primitives
+
+| Primitive | Purpose |
+|---|---|
+| `step()` | Model call or deterministic function, with optional Zod contracts |
+| `pipeline()` | Ordered composition and trace collection |
+| `loop()` | Repeat a step until a condition or iteration bound |
+| `branch()` | Select a step using a predicate |
+| `map()` | Apply a step to array items with configurable concurrency |
+| `optimize()` | Mutate, evaluate and retain improvements against a metric |
+
+`optimize()` enables Git isolation by default and can commit or reset changes in the working directory. Use a disposable checkout for experiments, or set `gitIsolation: false` when evaluating mock workflows.
+
+## YAML workflows
 
 ```yaml
 name: investigate-bug
@@ -82,96 +107,50 @@ steps:
     prompt: "Parse this error: {error_log}"
     output: { module: string, error_type: string }
   - id: diagnose
-    prompt: "Find root cause in {parse-error.module}"
+    prompt: "Find a possible cause in {parse-error.module}"
     output: { root_cause: string, fix: string }
     retry: { maxAttempts: 3 }
 ```
 
-```typescript
-import { loadYaml, ClaudeCliRuntime } from "claudeflow";
+```javascript
+import { loadYaml, ClaudeCliRuntime } from "./dist/index.js";
 const result = await loadYaml("investigate-bug.yaml").run(
   { error_log: "..." },
-  { runtime: new ClaudeCliRuntime() }
+  { runtime: new ClaudeCliRuntime() },
 );
 ```
 
-## Analyze before running
+## Validation and development
 
-Like a compiler — predict cost and time without burning tokens:
-
-```typescript
-import { analyze, formatAnalysis } from "claudeflow";
-console.log(formatAnalysis(analyze(myPipeline)));
+```bash
+npm test            # 80 tests in the September 30, 2026 verification
+npm run check       # TypeScript check
+npm run build
 ```
 
-```
-Pipeline: digest
-Steps: 2 (2 LLM, 0 deterministic)
+Regression tests cover invalid input before runtime dispatch, invalid structured output, retry and fallback behavior, falsy structured values, and applying schema transforms once. The runtime interface carries parsed output; the pipeline owns validation. Schemas prove shape and constraints, not the truth of model-generated content.
 
-Token estimate:
-  Input:  ~620 (496-930)
-  Output: ~90 (45-180)
+`analyze()` produces heuristic token/cost/time estimates; `validate()` checks pipeline definitions without executing them. Treat estimates and runtime cost fields as approximations, especially for subscription-based CLI usage.
 
-Cost estimate:
-  claude-sonnet-4-6: $0.0033/run
-  claude-haiku-4-5: $0.0009/run
+## Explore the implementation
 
-Warnings:
-  - Step "classify" has no retry config
-```
-
-## Testing without tokens
-
-```typescript
-import { MockRuntime, validate, benchmark } from "claudeflow";
-
-// Static validation — no execution
-const errors = validate(myPipeline);
-
-// Mock runtime — deterministic, instant
-const mock = new MockRuntime({
-  summarize: { title: "Test", summary: "AI pipelines" },
-  classify: { category: "tech", confidence: 0.95 },
-});
-const result = await myPipeline.run(input, { runtime: mock });
-
-// Benchmark — run N times, get statistics
-const stats = await benchmark(myPipeline, input, { runtime: mock, runs: 50 });
-// → { successRate: 1.0, duration: { p50Ms: 2, p95Ms: 3 }, ... }
+```text
+src/core/           Step, Pipeline, Context, Schema
+src/control/        Loop, Branch, Map, Optimize, agent roles
+src/runtime/        Claude CLI, API and mock adapters
+src/observability/  Execution traces and OTLP export
+src/memory/         Memory and checkpoints
+src/loader/         YAML parsing and prompt interpolation
+src/analyzer/       Token/cost/time estimates
+src/testing/        Definition checks and benchmark helpers
+benchmarks/         Runnable local benchmark and raw samples
 ```
 
-## Self-hosting
-
-ClaudeFlow is built using ClaudeFlow. The self-audit pipeline (`pipelines/self-audit.yaml`) found 3 improvements in its own codebase, which were then applied (PR #14). Execution traces are stored in `traces/` as proof.
-
-```
-traces/self-audit-2026-04-12.json
-  Status: completed
-  Duration: 120.9s
-  Tokens: 1,681 in / 4,253 out
-  Cost: $0.48
-  Steps: 3/3 completed
-```
-
-## Architecture
-
-```
-src/core/       → Step, Pipeline, Context, Schema
-src/control/    → Loop, Branch, Map + shared resolve helper
-src/runtime/    → ClaudeCliRuntime, ClaudeApiRuntime, MockRuntime
-src/analyzer/   → Token/cost/time prediction
-src/loader/     → YAML parser, prompt interpolation
-src/testing/    → validate(), benchmark()
-```
-
-## Documentation
-
-- **[Cookbook](docs/COOKBOOK.md)** — 17 practical recipes: code review, bug fixing, overnight optimization, multi-agent crews, paper review, checkpointing, and more
-- **[Pipeline Ideas](docs/PIPELINE_IDEAS.md)** — 20+ real-world pipeline templates for every use case
-- **[Benchmark](docs/BENCHMARK.md)** — ClaudeFlow vs raw Claude CLI comparison with real data
-- **[CLAUDE.md](CLAUDE.md)** — Instructions for AI agents working on this codebase
-- **[AGENTS.md](AGENTS.md)** — Universal agent instructions (works with Cursor, Copilot, etc.)
+- [Cookbook](docs/COOKBOOK.md): practical workflow recipes.
+- [Pipeline ideas](docs/PIPELINE_IDEAS.md): examples and possible extensions.
+- [Historical execution traces](traces/): recorded development runs.
+- [Contributor instructions](AGENTS.md): development conventions.
 
 ## License
 
-MIT
+MIT, as declared in [package.json](package.json).
