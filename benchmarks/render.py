@@ -32,3 +32,5 @@ fig.text(.085, .026, 'One process / one machine. No model, network, CLI startup 
 fig.subplots_adjust(left=.085, right=.97, bottom=.16, top=.81)
 for suffix in ['svg', 'png']:
     fig.savefig(ROOT / f'docs/images/local-orchestration.{suffix}', dpi=180)
+svg = ROOT / 'docs/images/local-orchestration.svg'
+svg.write_text('\n'.join(line.rstrip() for line in svg.read_text().splitlines()) + '\n')

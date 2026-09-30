@@ -21,19 +21,19 @@
  </defs>
  <g id="figure_1">
   <g id="patch_1">
-   <path d="M 0 388.8 
-L 792 388.8 
-L 792 0 
-L 0 0 
+   <path d="M 0 388.8
+L 792 388.8
+L 792 0
+L 0 0
 z
 " style="fill: #f7f8fa"/>
   </g>
   <g id="axes_1">
    <g id="patch_2">
-    <path d="M 67.32 326.592 
-L 768.24 326.592 
-L 768.24 73.872 
-L 67.32 73.872 
+    <path d="M 67.32 326.592
+L 768.24 326.592
+L 768.24 73.872
+L 67.32 73.872
 z
 " style="fill: #f7f8fa"/>
    </g>
@@ -66,8 +66,8 @@ z
    <g id="matplotlib.axis_2">
     <g id="ytick_1">
      <g id="line2d_5">
-      <path d="M 67.32 326.592 
-L 768.24 326.592 
+      <path d="M 67.32 326.592
+L 768.24 326.592
 " clip-path="url(#pab9f587b46)" style="fill: none; stroke: #dce2e7; stroke-width: 0.8; stroke-linecap: square"/>
      </g>
      <g id="line2d_6"/>
@@ -77,8 +77,8 @@ L 768.24 326.592
     </g>
     <g id="ytick_2">
      <g id="line2d_7">
-      <path d="M 67.32 288.843018 
-L 768.24 288.843018 
+      <path d="M 67.32 288.843018
+L 768.24 288.843018
 " clip-path="url(#pab9f587b46)" style="fill: none; stroke: #dce2e7; stroke-width: 0.8; stroke-linecap: square"/>
      </g>
      <g id="line2d_8"/>
@@ -88,8 +88,8 @@ L 768.24 288.843018
     </g>
     <g id="ytick_3">
      <g id="line2d_9">
-      <path d="M 67.32 251.094035 
-L 768.24 251.094035 
+      <path d="M 67.32 251.094035
+L 768.24 251.094035
 " clip-path="url(#pab9f587b46)" style="fill: none; stroke: #dce2e7; stroke-width: 0.8; stroke-linecap: square"/>
      </g>
      <g id="line2d_10"/>
@@ -99,8 +99,8 @@ L 768.24 251.094035
     </g>
     <g id="ytick_4">
      <g id="line2d_11">
-      <path d="M 67.32 213.345053 
-L 768.24 213.345053 
+      <path d="M 67.32 213.345053
+L 768.24 213.345053
 " clip-path="url(#pab9f587b46)" style="fill: none; stroke: #dce2e7; stroke-width: 0.8; stroke-linecap: square"/>
      </g>
      <g id="line2d_12"/>
@@ -110,8 +110,8 @@ L 768.24 213.345053
     </g>
     <g id="ytick_5">
      <g id="line2d_13">
-      <path d="M 67.32 175.59607 
-L 768.24 175.59607 
+      <path d="M 67.32 175.59607
+L 768.24 175.59607
 " clip-path="url(#pab9f587b46)" style="fill: none; stroke: #dce2e7; stroke-width: 0.8; stroke-linecap: square"/>
      </g>
      <g id="line2d_14"/>
@@ -121,8 +121,8 @@ L 768.24 175.59607
     </g>
     <g id="ytick_6">
      <g id="line2d_15">
-      <path d="M 67.32 137.847088 
-L 768.24 137.847088 
+      <path d="M 67.32 137.847088
+L 768.24 137.847088
 " clip-path="url(#pab9f587b46)" style="fill: none; stroke: #dce2e7; stroke-width: 0.8; stroke-linecap: square"/>
      </g>
      <g id="line2d_16"/>
@@ -132,8 +132,8 @@ L 768.24 137.847088
     </g>
     <g id="ytick_7">
      <g id="line2d_17">
-      <path d="M 67.32 100.098106 
-L 768.24 100.098106 
+      <path d="M 67.32 100.098106
+L 768.24 100.098106
 " clip-path="url(#pab9f587b46)" style="fill: none; stroke: #dce2e7; stroke-width: 0.8; stroke-linecap: square"/>
      </g>
      <g id="line2d_18"/>
@@ -146,66 +146,66 @@ L 768.24 100.098106
     </g>
    </g>
    <g id="patch_3">
-    <path d="M 99.18 326.592 
-L 157.733514 326.592 
-L 157.733514 320.614449 
-L 99.18 320.614449 
+    <path d="M 99.18 326.592
+L 157.733514 326.592
+L 157.733514 320.614449
+L 99.18 320.614449
 z
 " clip-path="url(#pab9f587b46)" style="fill: #0f766e"/>
    </g>
    <g id="patch_4">
-    <path d="M 271.396216 326.592 
-L 329.94973 326.592 
-L 329.94973 315.659895 
-L 271.396216 315.659895 
+    <path d="M 271.396216 326.592
+L 329.94973 326.592
+L 329.94973 315.659895
+L 271.396216 315.659895
 z
 " clip-path="url(#pab9f587b46)" style="fill: #0f766e"/>
    </g>
    <g id="patch_5">
-    <path d="M 443.612432 326.592 
-L 502.165946 326.592 
-L 502.165946 295.764294 
-L 443.612432 295.764294 
+    <path d="M 443.612432 326.592
+L 502.165946 326.592
+L 502.165946 295.764294
+L 443.612432 295.764294
 z
 " clip-path="url(#pab9f587b46)" style="fill: #0f766e"/>
    </g>
    <g id="patch_6">
-    <path d="M 615.828649 326.592 
-L 674.382162 326.592 
-L 674.382162 235.837784 
-L 615.828649 235.837784 
+    <path d="M 615.828649 326.592
+L 674.382162 326.592
+L 674.382162 235.837784
+L 615.828649 235.837784
 z
 " clip-path="url(#pab9f587b46)" style="fill: #0f766e"/>
    </g>
    <g id="patch_7">
-    <path d="M 161.177838 326.592 
-L 219.731351 326.592 
-L 219.731351 316.290303 
-L 161.177838 316.290303 
+    <path d="M 161.177838 326.592
+L 219.731351 326.592
+L 219.731351 316.290303
+L 161.177838 316.290303
 z
 " clip-path="url(#pab9f587b46)" style="fill: #98abc0"/>
    </g>
    <g id="patch_8">
-    <path d="M 333.394054 326.592 
-L 391.947568 326.592 
-L 391.947568 310.390137 
-L 333.394054 310.390137 
+    <path d="M 333.394054 326.592
+L 391.947568 326.592
+L 391.947568 310.390137
+L 333.394054 310.390137
 z
 " clip-path="url(#pab9f587b46)" style="fill: #98abc0"/>
    </g>
    <g id="patch_9">
-    <path d="M 505.61027 326.592 
-L 564.163784 326.592 
-L 564.163784 286.955568 
-L 505.61027 286.955568 
+    <path d="M 505.61027 326.592
+L 564.163784 326.592
+L 564.163784 286.955568
+L 505.61027 286.955568
 z
 " clip-path="url(#pab9f587b46)" style="fill: #98abc0"/>
    </g>
    <g id="patch_10">
-    <path d="M 677.826486 326.592 
-L 736.38 326.592 
-L 736.38 119.444459 
-L 677.826486 119.444459 
+    <path d="M 677.826486 326.592
+L 736.38 326.592
+L 736.38 119.444459
+L 677.826486 119.444459
 z
 " clip-path="url(#pab9f587b46)" style="fill: #98abc0"/>
    </g>
@@ -235,10 +235,10 @@ z
    </g>
    <g id="legend_1">
     <g id="patch_11">
-     <path d="M 77.22 92.130281 
-L 99.22 92.130281 
-L 99.22 84.430281 
-L 77.22 84.430281 
+     <path d="M 77.22 92.130281
+L 99.22 92.130281
+L 99.22 84.430281
+L 77.22 84.430281
 z
 " style="fill: #0f766e"/>
     </g>
@@ -246,10 +246,10 @@ z
      <text style="font-size: 11px; font-family: 'DejaVu Sans'; text-anchor: start" x="108.02" y="92.130281" transform="rotate(-0 108.02 92.130281)">Median (p50)</text>
     </g>
     <g id="patch_12">
-     <path d="M 77.22 108.631141 
-L 99.22 108.631141 
-L 99.22 100.931141 
-L 77.22 100.931141 
+     <path d="M 77.22 108.631141
+L 99.22 108.631141
+L 99.22 100.931141
+L 77.22 100.931141
 z
 " style="fill: #98abc0"/>
     </g>
