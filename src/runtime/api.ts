@@ -1,22 +1,34 @@
-import type { Runtime, RuntimeRequest, RuntimeResponse } from "./types.js";
+import { cleanBaseUrl, postJson } from "./http.js";
+import { PRICING } from "./pricing.js";
+import { jsonInstruction, parseJsonObject } from "./schema.js";
+import {
+  RejectedAnswerError,
+  type Runtime,
+  type RuntimeRequest,
+  type RuntimeResponse,
+} from "./types.js";
 
 export interface ClaudeApiRuntimeOptions {
   /** Anthropic API key */
   apiKey: string;
-  /** Model to use. Default: "claude-sonnet-4-20250514" */
+  /** Model for steps that do not set their own. Default: "claude-opus-5-6" */
   model?: string;
-  /** Max output tokens. Default: 4096 */
+  /** Max output tokens, thinking included. Default: 16000 */
   maxTokens?: number;
-  /** Base URL for API. Default: "https://api.anthropic.com" */
+  /** Address of the API, without /v1. Default: "https://api.anthropic.com" */
   baseUrl?: string;
+  /** Timeout in ms for steps that do not set their own. Default: 300_000 */
+  defaultTimeoutMs?: number;
 }
 
-// Pricing per 1M tokens (USD)
-const PRICING: Record<string, { input: number; output: number }> = {
-  "claude-opus-4-20250514": { input: 15, output: 75 },
-  "claude-sonnet-4-20250514": { input: 3, output: 15 },
-  "claude-haiku-4-5-20251001": { input: 0.8, output: 4 },
-};
+interface ClaudeMessage {
+  content?: Array<{ type: string; text?: string }>;
+  usage?: { input_tokens?: number; output_tokens?: number };
+  model?: string;
+  stop_reason?: string;
+  /** Why the API refused */
+  stop_details?: unknown;
+}
 
 /**
  * Runtime using the Anthropic API directly via fetch.
@@ -31,122 +43,73 @@ export class ClaudeApiRuntime implements Runtime {
   readonly #model: string;
   readonly #maxTokens: number;
   readonly #baseUrl: string;
+  readonly #defaultTimeoutMs?: number;
 
   constructor(options: ClaudeApiRuntimeOptions) {
     if (!options.apiKey) {
       throw new Error("ClaudeApiRuntime requires an apiKey. Set ANTHROPIC_API_KEY env var.");
     }
-    this.#apiKey = options.apiKey;
-    this.#model = options.model ?? "claude-sonnet-4-20250514";
-    this.#maxTokens = options.maxTokens ?? 4096;
-    this.#baseUrl = options.baseUrl ?? "https://api.anthropic.com";
+    this.#apiKey = options.apiKey.trim();
+    this.#model = options.model ?? "claude-opus-5-6";
+    this.#maxTokens = options.maxTokens ?? 16_000;
+    this.#baseUrl = cleanBaseUrl(options.baseUrl ?? "https://api.anthropic.com");
+    this.#defaultTimeoutMs = options.defaultTimeoutMs;
   }
 
   async execute(request: RuntimeRequest): Promise<RuntimeResponse> {
     const model = request.model ?? this.#model;
+    if (request.tools?.length) {
+      throw new Error("Steps with tools need the claude-cli runtime. This one only sends text.");
+    }
     const startMs = Date.now();
 
-    // Build the prompt with schema instructions if needed
-    let userContent = request.prompt;
-    if (request.outputSchema) {
-      userContent += "\n\nRespond with ONLY a valid JSON object. No markdown, no explanation.";
-    }
+    let content = request.prompt;
+    if (request.outputSchema) content += jsonInstruction(request.outputSchema);
 
-    const body: Record<string, unknown> = {
-      model,
-      max_tokens: this.#maxTokens,
-      messages: [{ role: "user", content: userContent }],
+    const data = await postJson<ClaudeMessage>(
+      `${this.#baseUrl}/v1/messages`,
+      { "x-api-key": this.#apiKey, "anthropic-version": "2023-06-01" },
+      {
+        model,
+        max_tokens: this.#maxTokens,
+        system: request.systemPrompt || undefined,
+        temperature: request.temperature,
+        messages: [{ role: "user", content }],
+      },
+      request.timeoutMs ?? this.#defaultTimeoutMs,
+    );
+
+    const text = (data.content ?? [])
+      .filter((c) => c.type === "text")
+      .map((c) => c.text ?? "")
+      .join("");
+    const usage = {
+      inputTokens: data.usage?.input_tokens ?? 0,
+      outputTokens: data.usage?.output_tokens ?? 0,
     };
-
-    if (request.systemPrompt) {
-      body.system = request.systemPrompt;
-    }
-    if (request.temperature != null) {
-      body.temperature = request.temperature;
-    }
-
-    const controller = new AbortController();
-    const timeout = request.timeoutMs
-      ? setTimeout(() => controller.abort(), request.timeoutMs)
+    // Dated names such as claude-haiku-4-5-20251001 cost the same as the short ones.
+    const price = PRICING[model.replace(/-\d{8}$/, "")];
+    const costUsd = price
+      ? (usage.inputTokens * price.input + usage.outputTokens * price.output) / 1_000_000
       : null;
 
-    try {
-      const response = await fetch(`${this.#baseUrl}/v1/messages`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-api-key": this.#apiKey,
-          "anthropic-version": "2023-06-01",
-        },
-        body: JSON.stringify(body),
-        signal: controller.signal,
-      });
-
-      if (!response.ok) {
-        const errorBody = await response.text().catch(() => "");
-        throw new Error(`Anthropic API error (${response.status}): ${errorBody.slice(0, 200)}`);
-      }
-
-      const data = (await response.json()) as {
-        content: Array<{ type: string; text?: string }>;
-        usage: { input_tokens: number; output_tokens: number };
-        model: string;
-        stop_reason: string;
-      };
-
-      const text = data.content
-        .filter((c) => c.type === "text")
-        .map((c) => c.text ?? "")
-        .join("");
-
-      const durationMs = Date.now() - startMs;
-      const inputTokens = data.usage?.input_tokens ?? 0;
-      const outputTokens = data.usage?.output_tokens ?? 0;
-      const pricing = PRICING[model] ?? PRICING["claude-sonnet-4-20250514"];
-      const costUsd = (inputTokens / 1_000_000) * pricing.input + (outputTokens / 1_000_000) * pricing.output;
-
-      // Try structured output parsing
-      let structured: unknown;
-      if (request.outputSchema) {
-        try {
-          const jsonStr = extractJsonObject(text);
-          if (jsonStr) {
-            structured = JSON.parse(jsonStr);
-          }
-        } catch {
-          // JSON extraction failed — the pipeline validates every output boundary.
-        }
-      }
-
-      return {
-        text,
-        structured,
-        usage: { inputTokens, outputTokens },
-        costUsd,
-        durationMs,
-        model: data.model ?? model,
-      };
-    } finally {
-      if (timeout) clearTimeout(timeout);
+    const cut = data.stop_reason !== "end_turn";
+    if (cut || !text.trim()) {
+      // Fail instead of passing a cut answer to the next step.
+      const why = cut ? (data.stop_details ?? data.stop_reason ?? "no stop_reason") : "no text";
+      throw new RejectedAnswerError(
+        `Incomplete answer from ${model}: ${JSON.stringify(why).slice(0, 200)}`,
+        { text, usage, costUsd },
+      );
     }
-  }
-}
 
-/** Extract the first balanced JSON object from a string. */
-function extractJsonObject(text: string): string | undefined {
-  const start = text.indexOf("{");
-  if (start === -1) return undefined;
-  let depth = 0;
-  let inString = false;
-  let escape = false;
-  for (let i = start; i < text.length; i++) {
-    const ch = text[i];
-    if (escape) { escape = false; continue; }
-    if (ch === "\\" && inString) { escape = true; continue; }
-    if (ch === '"') { inString = !inString; continue; }
-    if (inString) continue;
-    if (ch === "{") depth++;
-    else if (ch === "}") { depth--; if (depth === 0) return text.slice(start, i + 1); }
+    return {
+      text,
+      structured: request.outputSchema ? parseJsonObject(text) : undefined,
+      usage,
+      costUsd,
+      durationMs: Date.now() - startMs,
+      model: data.model ?? model,
+    };
   }
-  return undefined;
 }

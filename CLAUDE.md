@@ -2,7 +2,7 @@
 
 ## What this is
 
-ClaudeFlow is a TypeScript library for composable AI task pipelines. Define steps with Zod schemas, compose with loops/branches/maps/optimize, run on Claude CLI or API, get full traces. Tool adapters enable deterministic steps (shell, file, GitHub, eval) without LLM calls.
+ClaudeFlow is a TypeScript library for composable AI task pipelines. Define steps with Zod schemas, compose with loops/branches/maps/optimize, run on the Claude CLI, the Claude API, OpenAI, Gemini or Ollama, get full traces. Tool adapters enable deterministic steps (shell, file, GitHub, eval) without LLM calls.
 
 ## After every change
 
@@ -23,7 +23,7 @@ npx claudeflow validate pipeline.yaml
 ```
 src/core/          → Step, Pipeline, Context, Schema (6 node types)
 src/control/       → Loop, Branch, Map, Optimize (autoresearch pattern)
-src/runtime/       → ClaudeCliRuntime, ClaudeApiRuntime, MockRuntime
+src/runtime/       → ClaudeCliRuntime, ClaudeApiRuntime, OpenAICompatibleRuntime, MockRuntime, createRuntime()
 src/tools/         → ShellTool, GitHubTool, FileTool, EvalTool (deterministic)
 src/memory/        → MemoryStore (file-based KV), CheckpointManager (resume)
 src/analyzer/      → Token/cost/time prediction
