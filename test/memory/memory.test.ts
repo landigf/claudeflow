@@ -118,6 +118,25 @@ describe("pipeline with memory", () => {
 });
 
 describe("pipeline with checkpointing", () => {
+  it("keeps the first input however many times it fails", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "cf-cp-"));
+    const checkpoint = new CheckpointManager(dir);
+    let failing = "two";
+    const node = (id: string) =>
+      step(id).fn((input) => {
+        if (id === failing) throw new Error(`${id} failed`);
+        return `${id} ${(input as { name: string }).name}`;
+      });
+    const p = pipeline("thrice").step(node("one")).step(node("two")).step(node("three"));
+    const run = (name: string) => p.run({ name }, { runtime: new MockRuntime({}), checkpoint });
+    await run("Anna");
+    failing = "three";
+    await run("Bruno");
+    failing = "";
+    expect((await run("Carla")).output).toBe("three Anna");
+    rmSync(dir, { recursive: true });
+  });
+
   it("resumes from checkpoint after failure", async () => {
     const dir = mkdtempSync(path.join(tmpdir(), "cf-cp-"));
     const checkpoint = new CheckpointManager(dir);

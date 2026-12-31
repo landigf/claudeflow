@@ -27,6 +27,9 @@ export { analyze, formatAnalysis } from "./analyzer/index.js";
 export { MockRuntime } from "./runtime/mock.js";
 export { ClaudeCliRuntime } from "./runtime/cli.js";
 export { ClaudeApiRuntime } from "./runtime/api.js";
+export { OpenAICompatibleRuntime } from "./runtime/openai.js";
+export { createRuntime } from "./runtime/factory.js";
+export { RejectedAnswerError } from "./runtime/types.js";
 
 // Memory & Checkpointing
 export { MemoryStore } from "./memory/store.js";
@@ -46,6 +49,8 @@ export type { PipelineTrace, StepTrace, AttemptTrace } from "./observability/tra
 export type { PipelineAnalysis } from "./analyzer/index.js";
 export type { ClaudeCliRuntimeOptions } from "./runtime/cli.js";
 export type { ClaudeApiRuntimeOptions } from "./runtime/api.js";
+export type { OpenAICompatibleRuntimeOptions } from "./runtime/openai.js";
+export type { RuntimeProvider, RuntimeFactoryOptions } from "./runtime/factory.js";
 export type { LoopDef, LoopConfig } from "./control/loop.js";
 export type { BranchDef } from "./control/branch.js";
 export type { MapDef, MapConfig } from "./control/map.js";

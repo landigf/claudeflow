@@ -107,6 +107,18 @@ describe("pipeline — retry and fallback", () => {
     expect(result.trace.status).toBe("failed");
     expect(result.trace.steps[0].status).toBe("failed");
   });
+
+  it("returns a failed trace also when a step rejects without a reason", async () => {
+    const silent = step("silent").fn(() => Promise.reject());
+    const options = { runtime: new MockRuntime({}) };
+    const plain = await pipeline("silent").step(silent).run({}, options);
+    expect(plain.trace.status).toBe("failed");
+    const mapped = await pipeline("silent").map(map("items", silent)).run({ items: [1] }, options);
+    expect(mapped.trace.steps[0]).toMatchObject({ status: "failed", error: "undefined" });
+    const odd = step("odd").fn(() => Promise.reject(Object.create(null)));
+    const { trace } = await pipeline("odd").step(odd).run({}, options);
+    expect(trace.steps[0].error).toBe("unknown error");
+  });
 });
 
 describe("pipeline — loop", () => {

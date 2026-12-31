@@ -1,5 +1,5 @@
 import { nanoid } from "nanoid";
-import type { Runtime, RuntimeResponse } from "../runtime/types.js";
+import type { RejectedAnswerError, Runtime, RuntimeResponse } from "../runtime/types.js";
 import type { AttemptTrace, PipelineTrace, StepTrace } from "../observability/trace.js";
 import { createContext, advanceContext, type Context } from "./context.js";
 import { interpolate } from "../loader/interpolation.js";
@@ -14,6 +14,16 @@ class PartialMapError extends Error {
   constructor(
     message: string,
     public readonly traces: StepTrace[],
+  ) {
+    super(message);
+  }
+}
+
+/** A step whose attempts all failed. It keeps them, so the trace counts what they cost. */
+class StepFailedError extends Error {
+  constructor(
+    message: string,
+    public readonly attempts: AttemptTrace[],
   ) {
     super(message);
   }
@@ -151,12 +161,13 @@ export class PipelineDef {
             status: "in_progress",
             completedStepIndex: i,
             contextState: { ...ctx.state },
-            input,
+            input: ctx.input,
             completedTraces: [...stepTraces],
             createdAt: new Date().toISOString(),
           });
         }
       } catch (error) {
+        const reason = errorText(error);
         if (error instanceof PartialMapError) {
           stepTraces.push(...error.traces);
           pipelineStatus = error.traces.some((t) => t.status === "completed")
@@ -169,18 +180,19 @@ export class PipelineDef {
             stepName: nodeId,
             status: "failed",
             durationMs: 0,
-            attempts: [],
+            attempts: error instanceof StepFailedError ? error.attempts : [],
             inputSnapshot: ctx.state,
             outputSnapshot: undefined,
+            error: reason,
           });
           pipelineStatus = "failed";
         }
         // Save failure checkpoint so we can resume
         if (options.checkpoint) {
-          options.checkpoint.fail(runId, (error as Error).message);
+          options.checkpoint.fail(runId, reason);
         }
         if (options.verbose) {
-          console.log(`  ✗ ${(error as Error).message?.slice(0, 100)}`);
+          console.log(`  ✗ ${reason.slice(0, 100)}`);
         }
         break;
       }
@@ -376,15 +388,16 @@ export class PipelineDef {
           }
         } catch (error) {
           hasFailure = true;
-          const message = (error as Error).message ?? "unknown error";
+          const message = errorText(error);
           traces[i] = {
             stepId: mapDef.step.id,
             stepName: mapDef.step.id,
             status: "failed",
             durationMs: Date.now() - stepStart,
-            attempts: [],
+            attempts: error instanceof StepFailedError ? error.attempts : [],
             inputSnapshot: item,
             outputSnapshot: undefined,
+            error: message,
           };
           results[i] = null;
 
@@ -662,13 +675,14 @@ export class PipelineDef {
           temperature: stepDef.temperature,
         });
       } catch (error) {
-        lastError = (error as Error).message;
+        const { answer } = (error ?? {}) as Partial<RejectedAnswerError>;
+        lastError = errorText(error);
         attempts.push({
           attemptNumber: attempt,
           prompt,
-          response: "",
-          usage: { inputTokens: 0, outputTokens: 0 },
-          costUsd: null,
+          response: answer?.text ?? "",
+          usage: answer?.usage ?? { inputTokens: 0, outputTokens: 0 },
+          costUsd: answer?.costUsd ?? null,
           durationMs: Date.now() - attemptStart,
           error: lastError,
         });
@@ -717,12 +731,30 @@ export class PipelineDef {
       };
     }
 
-    // All attempts failed — try fallback
+    // All attempts failed — try fallback, and keep in the trace what they cost
     if (stepDef.fallback) {
-      return this.#executeStep(stepDef.fallback, ctx, options);
+      try {
+        const trace = await this.#executeStep(stepDef.fallback, ctx, options);
+        return { ...trace, attempts: [...attempts, ...trace.attempts] };
+      } catch (error) {
+        const own = error instanceof StepFailedError ? error.attempts : [];
+        throw new StepFailedError(errorText(error), [...attempts, ...own]);
+      }
     }
 
-    throw new Error(`Step "${stepDef.id}" failed after ${maxAttempts} attempts: ${lastError}`);
+    throw new StepFailedError(
+      `Step "${stepDef.id}" failed after ${maxAttempts} attempts: ${lastError}`,
+      attempts,
+    );
+  }
+}
+
+/** A step can throw anything: undefined, or an object that cannot become text. */
+function errorText(error: unknown): string {
+  try {
+    return String((error as Error | undefined)?.message || error);
+  } catch {
+    return "unknown error";
   }
 }
 

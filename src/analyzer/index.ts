@@ -1,14 +1,6 @@
 import type { PipelineDef } from "../core/pipeline.js";
 import type { StepDef } from "../core/step.js";
-
-// ── Model Pricing (USD per 1M tokens, as of 2026) ──────────────────────────
-
-const MODEL_PRICING: Record<string, { input: number; output: number }> = {
-  "claude-opus-4-6": { input: 15.0, output: 75.0 },
-  "claude-sonnet-4-6": { input: 3.0, output: 15.0 },
-  "claude-haiku-4-5": { input: 0.8, output: 4.0 },
-  default: { input: 3.0, output: 15.0 }, // assume Sonnet
-};
+import { PRICING } from "../runtime/pricing.js";
 
 // ── Analysis Types ──────────────────────────────────────────────────────────
 
@@ -94,8 +86,7 @@ export function analyze(pipeline: PipelineDef): PipelineAnalysis {
 
   // Cost per model
   const estimatedCost: Record<string, { perRun: number; withRetries: number }> = {};
-  for (const [model, pricing] of Object.entries(MODEL_PRICING)) {
-    if (model === "default") continue;
+  for (const [model, pricing] of Object.entries(PRICING)) {
     const inputCost = (totalInputExpected / 1_000_000) * pricing.input;
     const outputCost = (totalOutputExpected / 1_000_000) * pricing.output;
     const perRun = inputCost + outputCost;

@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import os from "node:os";
+import { jsonInstruction, parseJsonObject } from "./schema.js";
 import type { Runtime, RuntimeRequest, RuntimeResponse } from "./types.js";
 
 export interface ClaudeCliRuntimeOptions {
@@ -108,7 +109,7 @@ export class ClaudeCliRuntime implements Runtime {
 
     // If output schema is provided, append schema instructions to user prompt
     if (request.outputSchema) {
-      userPrompt += `\n\nRespond with ONLY a JSON object matching this schema, no other text:\n${JSON.stringify(zodToJsonSchema(request.outputSchema), null, 2)}`;
+      userPrompt += jsonInstruction(request.outputSchema);
     }
 
     // Add explicit instruction to return content as the result, not write to files
@@ -146,22 +147,10 @@ export class ClaudeCliRuntime implements Runtime {
       ? Object.keys(parsed.model_usage)[0] ?? "unknown"
       : "unknown";
 
-    // Try to parse structured output if schema was requested
-    let structured: unknown;
-    if (request.outputSchema) {
-      try {
-        const jsonStr = extractJsonObject(parsed.result);
-        if (jsonStr) {
-          structured = JSON.parse(jsonStr);
-        }
-      } catch {
-        // JSON extraction failed — the pipeline validates every output boundary.
-      }
-    }
-
     return {
       text: parsed.result,
-      structured,
+      // The CLI leaves the result out when it stops early, for example at the turn limit.
+      structured: request.outputSchema ? parseJsonObject(parsed.result ?? "") : undefined,
       usage: {
         inputTokens: parsed.usage?.input_tokens ?? 0,
         outputTokens: parsed.usage?.output_tokens ?? 0,
@@ -208,59 +197,11 @@ export class ClaudeCliRuntime implements Runtime {
       child.on("close", (code) => {
         clearTimeout(timer);
         if (code !== 0) {
-          reject(new Error(`Claude CLI exited with code ${code}: ${stderr.slice(0, 300)}`));
+          reject(new Error(`Claude CLI exited with code ${code}: ${(stderr || stdout).slice(0, 300)}`));
           return;
         }
         resolve(stdout);
       });
     });
   }
-}
-
-/**
- * Minimal Zod → JSON Schema conversion for output schema instructions.
- * Only handles the common cases needed for prompt engineering.
- */
-function zodToJsonSchema(schema: unknown): Record<string, unknown> {
-  // Zod schemas have a _def property with shape info
-  const def = (schema as { _def?: { typeName?: string; shape?: () => Record<string, unknown> } })._def;
-  if (!def) return { type: "object" };
-
-  if (def.typeName === "ZodObject" && def.shape) {
-    const shape = def.shape();
-    const properties: Record<string, unknown> = {};
-    for (const [key, value] of Object.entries(shape)) {
-      properties[key] = zodToJsonSchema(value);
-    }
-    return { type: "object", properties };
-  }
-
-  if (def.typeName === "ZodString") return { type: "string" };
-  if (def.typeName === "ZodNumber") return { type: "number" };
-  if (def.typeName === "ZodBoolean") return { type: "boolean" };
-  if (def.typeName === "ZodArray") {
-    const items = (def as { type?: unknown }).type;
-    return { type: "array", items: items ? zodToJsonSchema(items) : {} };
-  }
-
-  return { type: "string" };
-}
-
-/** Extract the first balanced JSON object from a string. */
-function extractJsonObject(text: string): string | undefined {
-  const start = text.indexOf("{");
-  if (start === -1) return undefined;
-  let depth = 0;
-  let inString = false;
-  let escape = false;
-  for (let i = start; i < text.length; i++) {
-    const ch = text[i];
-    if (escape) { escape = false; continue; }
-    if (ch === "\\" && inString) { escape = true; continue; }
-    if (ch === '"') { inString = !inString; continue; }
-    if (inString) continue;
-    if (ch === "{") depth++;
-    else if (ch === "}") { depth--; if (depth === 0) return text.slice(start, i + 1); }
-  }
-  return undefined;
 }

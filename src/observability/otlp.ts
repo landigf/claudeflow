@@ -63,7 +63,7 @@ export function traceToOtlp(trace: PipelineTrace): OtlpExportRequest {
         ...step.attempts.flatMap((a, i) => [
           attr(`claudeflow.attempt.${i}.tokens_in`, a.usage.inputTokens),
           attr(`claudeflow.attempt.${i}.tokens_out`, a.usage.outputTokens),
-          attr(`claudeflow.attempt.${i}.cost_usd`, a.costUsd ?? 0),
+          ...(a.costUsd === null ? [] : [attr(`claudeflow.attempt.${i}.cost_usd`, a.costUsd)]),
           attr(`claudeflow.attempt.${i}.duration_ms`, a.durationMs),
         ]),
       ],

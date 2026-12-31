@@ -2,9 +2,9 @@
 
 **Composable AI task pipelines — typed steps, explicit control flow, inspectable traces.**
 
-ClaudeFlow is a TypeScript workflow library for turning multi-step AI tasks into reusable programs. Define input and output contracts with Zod, compose steps with loops, branches and maps, and choose a Claude CLI, API or deterministic mock runtime.
+ClaudeFlow is a TypeScript workflow library for turning multi-step AI tasks into reusable programs. Define input and output contracts with Zod, compose steps with loops, branches and maps, and run them on the Claude CLI, the Claude API, OpenAI, Gemini, a local Ollama model or a deterministic mock.
 
-[Quick start](#quick-start) · [Measured results](#measured-results) · [Cookbook](docs/COOKBOOK.md) · [Benchmark method](benchmarks/README.md)
+[Quick start](#quick-start) · [Runtimes](#runtimes) · [Measured results](#measured-results) · [Cookbook](docs/COOKBOOK.md) · [Benchmark method](benchmarks/README.md)
 
 ## What it does
 
@@ -14,7 +14,7 @@ ClaudeFlow is a TypeScript workflow library for turning multi-step AI tasks into
 - **Local development:** use `MockRuntime` to exercise workflow logic without network calls or API credentials.
 - **Portable definitions:** author TypeScript or YAML and switch runtimes through one interface.
 
-This is an early-stage library. Mock tests verify framework behavior; they do not establish model accuracy or production reliability. CLI use requires an installed, authenticated Claude CLI and is subject to that service's plan and limits.
+This is an early-stage library. Mock tests verify framework behavior; they do not establish model accuracy or production reliability. The `claude-cli` runtime requires an installed, authenticated Claude CLI and is subject to that service's plan and limits.
 
 ## Quick start
 
@@ -59,7 +59,42 @@ console.log(result.trace.status); // completed
 node demo.mjs
 ```
 
-Replace the mock with `new ClaudeCliRuntime()` or `new ClaudeApiRuntime({ apiKey })` when you want real model execution. Keep credentials outside source control.
+Replace the mock with one of the runtimes below when you want real model execution.
+
+## Runtimes
+
+The same pipeline runs on any of these providers:
+
+| Provider | Runs steps on | Needs |
+|---|---|---|
+| `claude-cli` (default) | The local Claude CLI | An installed, authenticated `claude` |
+| `anthropic` | The Claude API | `ANTHROPIC_API_KEY` |
+| `openai` | The OpenAI Chat Completions API | `OPENAI_API_KEY`, a model |
+| `gemini` | Gemini's OpenAI-compatible API | `GEMINI_API_KEY`, a model |
+| `ollama` | Ollama on `127.0.0.1:11434` | A running Ollama, an installed model |
+| `openai-compatible` | Any other server with the same API | A base URL, a model, `OPENAI_COMPATIBLE_API_KEY` if the server asks for one |
+
+```javascript
+import { createRuntime } from "./dist/index.js";
+const runtime = createRuntime({ provider: "ollama", model: "qwen3:4b" });
+```
+
+```bash
+node dist/cli.js run pipelines/my-pipeline.yaml --runtime ollama --model qwen3:4b
+```
+
+The command saves a trace with the prompts and the answers in a `traces` folder next to `pipelines`.
+
+- `model` is the default for steps that do not set their own.
+- Keys come from the environment or the `apiKey` option, never from a flag. Keep them outside source control. The address can come from `--base-url`, the `baseUrl` option or a variable such as `OLLAMA_BASE_URL`.
+- Steps that list `tools` need `claude-cli`. On the other providers they fail with an error.
+- Current Claude models and some OpenAI models reject `temperature`: leave it out of steps that run on them.
+- Except on `claude-cli`, an empty, filtered or cut answer counts as a failed attempt: the step's retry policy applies, and the trace keeps the text and the tokens.
+- Except on `claude-cli`, a call stops after 300 seconds unless the step sets its own timeout. A server that sends nothing for 300 seconds is given up in any case.
+- `totalCostUsd` counts only the calls whose price is known. When a loop or an `optimize` step fails, the trace keeps only the step that failed, not the calls before it.
+- On the command line, a run that fails after some steps is resumed by the next run of the same pipeline, with the old input and the answers it already has, even on another provider. Delete the `.claudeflow/checkpoints` folder next to `pipelines` to start over.
+
+The `ollama` provider was checked against a real server (Ollama 0.33.3, a Qwen3 4B model) on December 31, 2026. `openai`, `gemini` and `anthropic` are covered by tests with a stubbed network, not by live calls.
 
 ## Measured results
 
@@ -123,12 +158,12 @@ const result = await loadYaml("investigate-bug.yaml").run(
 ## Validation and development
 
 ```bash
-npm test            # 80 tests in the September 30, 2026 verification
+npm test            # 135 tests in the December 31, 2026 verification
 npm run check       # TypeScript check
 npm run build
 ```
 
-Regression tests cover invalid input before runtime dispatch, invalid structured output, retry and fallback behavior, falsy structured values, and applying schema transforms once. The runtime interface carries parsed output; the pipeline owns validation. Schemas prove shape and constraints, not the truth of model-generated content.
+Regression tests cover invalid input before runtime dispatch, invalid structured output, retry and fallback behavior, falsy structured values, applying schema transforms once, what each HTTP runtime sends and rejects, and the options of the command line. The runtime interface carries parsed output; the pipeline owns validation. Schemas prove shape and constraints, not the truth of model-generated content.
 
 `analyze()` produces heuristic token/cost/time estimates; `validate()` checks pipeline definitions without executing them. Treat estimates and runtime cost fields as approximations, especially for subscription-based CLI usage.
 
@@ -137,7 +172,7 @@ Regression tests cover invalid input before runtime dispatch, invalid structured
 ```text
 src/core/           Step, Pipeline, Context, Schema
 src/control/        Loop, Branch, Map, Optimize, agent roles
-src/runtime/        Claude CLI, API and mock adapters
+src/runtime/        Claude CLI, Claude API, OpenAI-compatible and mock adapters
 src/observability/  Execution traces and OTLP export
 src/memory/         Memory and checkpoints
 src/loader/         YAML parsing and prompt interpolation

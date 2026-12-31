@@ -384,14 +384,22 @@ Output:
 ```
 Pipeline: improve-claudeflow
 Steps: 3 (3 LLM, 0 deterministic)
-Token estimate: ~991 (793-1487)
+
+Token estimate:
+  Input:  ~991 (793-1487)
+  Output: ~350 (175-700)
+
 Cost estimate:
-  claude-opus-4-6: $0.0411/run
-  claude-haiku-4-5: $0.0022/run
-Time estimate: ~100.0s
+  claude-opus-5-6: $0.0110/run ($0.0219 with retries)
+  claude-sonnet-5-6: $0.0055/run ($0.0110 with retries)
+  claude-opus-4-6: $0.0137/run ($0.0274 with retries)
+  claude-sonnet-4-6: $0.0082/run ($0.0164 with retries)
+  claude-haiku-4-5: $0.0027/run ($0.0055 with retries)
+
+Time estimate: ~95.0s (~190.0s with retries)
 ```
 
-**Tip:** Use per-step model selection to cut costs. Research steps use Haiku ($0.80/M), analysis uses Sonnet ($3/M), critical decisions use Opus ($15/M).
+**Tip:** Use per-step model selection to cut costs. Research steps use Haiku 4.5 ($1/M input tokens), analysis uses Sonnet 5.6 ($2/M), critical decisions use Opus 5.6 ($4/M).
 
 ---
 

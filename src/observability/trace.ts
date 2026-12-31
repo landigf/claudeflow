@@ -20,6 +20,8 @@ export interface StepTrace {
   attempts: AttemptTrace[];
   inputSnapshot: unknown;
   outputSnapshot: unknown;
+  /** Why the step failed */
+  error?: string;
 }
 
 export interface AttemptTrace {
